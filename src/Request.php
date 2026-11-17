@@ -131,21 +131,26 @@ class Request extends Base
     }
 
     /**
-     * Recursively applies `addslashes` to each element of the array recursive.
+     * Recursively applies `addslashes` to each key (and value) of the array, as magic_quotes_gpc does.
      *
-     * This method is **bang** .
-     *
-     * @param mixed[] $theVariables
-     * @return void
+     * @param mixed $theVariables
+     * @param bool $withValues false to escape only the keys (e.g. $_FILES[x]['tmp_name'])
+     * @return mixed
      */
-    private function addSlashesRecursive(&$theVariables)
+    private function addSlashesRecursive($theVariables, $withValues = true)
     {
-        array_walk_recursive(
-            $theVariables,
-            function (&$value) {
-                $value = addslashes($value);
-            }
-        );
+        if (!is_array($theVariables)) {
+            $isStringable = is_scalar($theVariables) || $theVariables === null;
+
+            return $withValues && $isStringable ? addslashes((string) $theVariables) : $theVariables;
+        }
+
+        $escaped = array();
+        foreach ($theVariables as $key => $value) {
+            $escaped[is_string($key) ? addslashes($key) : $key] = $this->addSlashesRecursive($value, $withValues);
+        }
+
+        return $escaped;
     }
 
     /**
@@ -206,9 +211,9 @@ class Request extends Base
      */
     private function applyMagicQuotesGpc()
     {
-        $this->addSlashesRecursive($_GET);
-        $this->addSlashesRecursive($_POST);
-        $this->addSlashesRecursive($_COOKIE);
-        $this->addSlashesRecursive($_REQUEST);
+        $_GET = $this->addSlashesRecursive($_GET);
+        $_POST = $this->addSlashesRecursive($_POST);
+        $_COOKIE = $this->addSlashesRecursive($_COOKIE);
+        $_REQUEST = $this->addSlashesRecursive($_REQUEST);
     }
 }

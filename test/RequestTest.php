@@ -226,6 +226,26 @@ class RequestTest extends \Gongo\MercifulPolluter\Test\TestCase
         $this->assertEquals("\'Kanagawa\'", $_REQUEST['personal_info_3']['address']);
     }
 
+    public function testPolluteEnableMagicQuotesGpcEscapesKeys()
+    {
+        $this->setUpMethod();
+
+        $_GET["it's"] = 'a';
+        $_GET['nested'] = array("it's" => array("deep'er" => 'b'));
+        $_REQUEST = $_GET;
+
+        $this->setVariablesOrder('g');
+        $this->object->enableMagicQuotesGpc();
+        $this->object->pollute();
+
+        $this->assertEquals('a', $_GET["it\\'s"]);
+        $this->assertEquals('b', $_GET['nested']["it\\'s"]["deep\\'er"]);
+        $this->assertEquals('b', $_REQUEST['nested']["it\\'s"]["deep\\'er"]);
+
+        global $nested;
+        $this->assertEquals('b', $nested["it\\'s"]["deep\\'er"]);
+    }
+
     /**
      * http://example.com/?foo=123&bar=baz&_GET[foo]=Cracked&_GET[bar]=Cracked
      *
