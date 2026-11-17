@@ -215,5 +215,22 @@ class Request extends Base
         $_POST = $this->addSlashesRecursive($_POST);
         $_COOKIE = $this->addSlashesRecursive($_COOKIE);
         $_REQUEST = $this->addSlashesRecursive($_REQUEST);
+
+        $files = array();
+        foreach ($_FILES as $field => $info) {
+            $escapedField = addslashes((string) $field);
+            $files[$escapedField] = array();
+            /** @var array<string, mixed> $info */
+            foreach ($info as $key => $value) {
+                // Only the values of name and type are escaped. tmp_name is left as is,
+                // in case upload_tmp_dir contains escapeable characters.
+                // Keys are still escaped, as PHP does ("escape only the variable name." in main/rfc1867.c).
+                $files[$escapedField][$key] = $this->addSlashesRecursive(
+                    $value,
+                    $key === 'name' || $key === 'type'
+                );
+            }
+        }
+        $_FILES = $files;
     }
 }

@@ -246,6 +246,50 @@ class RequestTest extends \Gongo\MercifulPolluter\Test\TestCase
         $this->assertEquals('b', $nested["it\\'s"]["deep\\'er"]);
     }
 
+    public function testPolluteEnableMagicQuotesGpcEscapesFiles()
+    {
+        $this->setUpMethod();
+
+        $_FILES['upfile'] = array(
+            'tmp_name' => "/tmp/it's.txt",
+            'name'     => "it's.txt",
+            'type'     => "text/plain'",
+            'size'     => 123
+        );
+        $_FILES['music'] = array(
+            'tmp_name' => array("k'1" => "/tmp/a'1"),
+            'name'     => array("k'1" => "a'1.mp3"),
+            'type'     => array("k'1" => "audio/mpeg"),
+            'size'     => array("k'1" => 456)
+        );
+
+        $this->setVariablesOrder('g');
+        $this->object->enableMagicQuotesGpc();
+        $this->object->pollute();
+
+        global $upfile, $upfile_name, $upfile_type, $upfile_size, $music, $music_name;
+        $this->assertEquals("/tmp/it's.txt", $upfile);
+        $this->assertEquals("it\\'s.txt", $upfile_name);
+        $this->assertEquals("text/plain\\'", $upfile_type);
+        $this->assertSame(123, $upfile_size);
+        $this->assertEquals("/tmp/a'1", $music["k\\'1"]);
+        $this->assertEquals("a\\'1.mp3", $music_name["k\\'1"]);
+        $this->assertEquals("a\\'1.mp3", $_FILES['music']['name']["k\\'1"]);
+    }
+
+    public function testPolluteEnableMagicQuotesGpcKeepsEmptyFile()
+    {
+        $this->setUpMethod();
+
+        $_FILES['empty'] = array();
+
+        $this->setVariablesOrder('g');
+        $this->object->enableMagicQuotesGpc();
+        $this->object->pollute();
+
+        $this->assertSame(array('empty' => array()), $_FILES);
+    }
+
     /**
      * http://example.com/?foo=123&bar=baz&_GET[foo]=Cracked&_GET[bar]=Cracked
      *
