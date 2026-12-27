@@ -97,7 +97,7 @@ jobs:
     - name: Run tests with coverage (PHPUnit 10+)
       if: ${{ matrix.phpunit-config == 'phpunit10.xml' && matrix.coverage }}
       run: |
-        ./vendor/bin/phpunit -c phpunit10.xml --colors=never --coverage-text="$RUNNER_TEMP/coverage.txt"
+        ./vendor/bin/phpunit -c phpunit10.xml --colors=never --coverage-text="$RUNNER_TEMP/coverage.txt" --show-uncovered-for-coverage-text
         {
           echo '## Code coverage (PHP ${{ matrix.php-version }})'
           echo '```'
