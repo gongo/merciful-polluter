@@ -80,6 +80,46 @@ class SessionTest extends TestCase
     }
 
     /**
+     * session_id('abc') makes session_id() non-empty, but does not create $_SESSION.
+     */
+    public function testPolluteSessionNotStartedWithSessionId()
+    {
+        session_id('abc');
+
+        $errors = array();
+        set_error_handler(function ($errno, $errstr) use (&$errors) {
+            $errors[] = array($errno, $errstr);
+        });
+
+        $this->object = new Session;
+        $this->object->pollute();
+
+        restore_error_handler();
+
+        $this->assertEquals(
+            array(array(E_USER_WARNING, 'The session not yet started (Ignoring)')),
+            $errors
+        );
+    }
+
+    /**
+     * $_SESSION is still available after session_write_close().
+     */
+    public function testPolluteAfterSessionWriteClose()
+    {
+        $this->object = new Session;
+
+        session_start();
+        $_SESSION['userId'] = '1234';
+        session_write_close();
+
+        $this->object->pollute();
+
+        global $userId;
+        $this->assertEquals('1234', $userId);
+    }
+
+    /**
      * @see https://github.com/gongo/merciful-polluter/issues/2
      */
     public function testPolluteSpecifiedBlacklist()
