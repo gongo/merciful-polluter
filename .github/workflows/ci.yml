@@ -8,6 +8,9 @@ on:
     branches:
       - master
 
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-latest
@@ -60,10 +63,10 @@ jobs:
             coverage: xdebug
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Setup PHP (with composer)
-      uses: shivammathur/setup-php@v2
+      uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
       if: ${{ ! matrix.run-phpstan }}
       with:
         php-version: ${{ matrix.php-version }}
@@ -71,7 +74,7 @@ jobs:
         coverage: ${{ matrix.coverage || 'none' }}
     - name: Setup PHP (with composer, phpstan)
       if: ${{ matrix.run-phpstan }}
-      uses: shivammathur/setup-php@v2
+      uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
       with:
         php-version: ${{ matrix.php-version }}
         tools: composer, phpstan
@@ -81,7 +84,7 @@ jobs:
       id: composer-cache
       run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
     - name: Cache dependencies
-      uses: actions/cache@v3
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.composer-cache.outputs.dir }}
         key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.json') }}
