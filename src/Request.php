@@ -224,6 +224,8 @@ class Request extends Base
             foreach ($info as $key => $value) {
                 // Only the values of name and type are escaped. tmp_name is left as is,
                 // in case upload_tmp_dir contains escapeable characters.
+                // full_path is also left as is: it was added in PHP 8.1, so code from the
+                // magic_quotes_gpc era (up to PHP 5.3) never reads it.
                 // Keys are still escaped, as PHP does ("escape only the variable name." in main/rfc1867.c).
                 $files[$escapedField][$key] = $this->addSlashesRecursive(
                     $value,

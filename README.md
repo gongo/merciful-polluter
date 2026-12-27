@@ -175,6 +175,9 @@ $request->pollute();
 //        $foo  => "1\'2\'3"
 ```
 
+- Call `pollute()` only once per request. Each call rewrites `$_GET` and the other input arrays, so calling it twice escapes them twice.
+- `full_path` in `$_FILES` is not escaped. It was added in PHP 8.1, so code written for `magic_quotes_gpc` (up to PHP 5.3) never reads it.
+
 License
 --------------------
 
