@@ -8,7 +8,8 @@ class Session extends Base
      */
     public function pollute()
     {
-        if (session_id() === '') {
+        // Do not use session_status(): $_SESSION is still available after session_write_close().
+        if (session_id() === '' || !isset($_SESSION)) {
             trigger_error(
                 'The session not yet started (Ignoring)',
                 E_USER_WARNING

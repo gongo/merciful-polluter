@@ -124,6 +124,62 @@ class RequestTest extends \Gongo\MercifulPolluter\Test\TestCase
         );
     }
 
+    public function testPolluteOverwriteSameKeyOfArray()
+    {
+        $this->setUpMethod();
+
+        $_GET['foo'] = array('bar' => 'get', 'nested' => array('baz' => 'get'), 'only_get' => 'get');
+        $_POST['foo'] = array('bar' => 'post', 'nested' => array('baz' => 'post'));
+        $_GET['list'] = array('get0', 'get1');
+        $_POST['list'] = array('post0');
+
+        $this->setVariablesOrder('gp');
+        $this->object->pollute();
+
+        global $foo, $list;
+        $this->assertEquals(
+            array('bar' => 'post', 'nested' => array('baz' => 'post'), 'only_get' => 'get'),
+            $foo
+        );
+        $this->assertEquals(array('post0', 'get1'), $list);
+    }
+
+    public function testPolluteServer()
+    {
+        $this->setUpMethod();
+
+        $_SERVER['HTTP_USER_AGENT'] = "it's";
+
+        $this->setVariablesOrder('s');
+        $this->object->pollute();
+
+        global $HTTP_USER_AGENT;
+        $this->assertSame("it's", $HTTP_USER_AGENT);
+    }
+
+    /**
+     * variables_order cannot be changed by ini_set(), so read it in another process.
+     */
+    public function testGetInjectVariablesReadsVariablesOrder()
+    {
+        $code = 'require ' . var_export(__DIR__ . '/bootstrap.php', true) . ';'
+            . 'class R extends Gongo\MercifulPolluter\Request {'
+            . ' public function get() { return $this->getInjectVariables(); }'
+            . '}'
+            . '$r = new R; echo json_encode($r->get());';
+
+        $expected = array(
+            'PG'    => '["p","g"]',
+            'EGPCS' => '["e","g","p","c","s"]',
+        );
+        foreach ($expected as $order => $json) {
+            $output = shell_exec(
+                escapeshellarg(PHP_BINARY) . " -d variables_order={$order} -r " . escapeshellarg($code)
+            );
+            $this->assertSame($json, $output);
+        }
+    }
+
     public function testPolluteOverwriteScalarToArray()
     {
         $this->setUpMethod();
@@ -290,6 +346,37 @@ class RequestTest extends \Gongo\MercifulPolluter\Test\TestCase
         $this->assertSame(array('empty' => array()), $_FILES);
     }
 
+    public function testPolluteEnableMagicQuotesGpcDoesNotEscapeServer()
+    {
+        $this->setUpMethod();
+
+        $_SERVER['HTTP_USER_AGENT'] = "it's";
+
+        $this->setVariablesOrder('s');
+        $this->object->enableMagicQuotesGpc();
+        $this->object->pollute();
+
+        global $HTTP_USER_AGENT;
+        $this->assertSame("it's", $HTTP_USER_AGENT);
+        $this->assertSame("it's", $_SERVER['HTTP_USER_AGENT']);
+    }
+
+    public function testPolluteDisableMagicQuotesGpc()
+    {
+        $this->setUpMethod();
+
+        $_GET['name'] = "it's";
+
+        $this->setVariablesOrder('g');
+        $this->object->enableMagicQuotesGpc();
+        $this->object->disableMagicQuotesGpc();
+        $this->object->pollute();
+
+        global $name;
+        $this->assertSame("it's", $name);
+        $this->assertSame("it's", $_GET['name']);
+    }
+
     /**
      * http://example.com/?foo=123&bar=baz&_GET[foo]=Cracked&_GET[bar]=Cracked
      *
@@ -397,6 +484,57 @@ class RequestTest extends \Gongo\MercifulPolluter\Test\TestCase
             $errors[0]
         );
         $this->assertStringEndsWith("\$a10 from \$_GET['a10'] and 2 more", $errors[0]);
+    }
+
+    public function testPolluteReportWithDefaultReporterListsExactlyLimit()
+    {
+        $this->setUpMethod();
+
+        unset($_SERVER['SCRIPT_NAME']);
+        for ($i = 1; $i <= 10; $i++) {
+            $_GET["a{$i}"] = '1';
+        }
+
+        $errors = array();
+        set_error_handler(function ($errno, $errstr) use (&$errors) {
+            $errors[] = $errstr;
+        });
+
+        $this->setVariablesOrder('g');
+        $this->object->enableReport();
+        $this->object->pollute();
+
+        restore_error_handler();
+
+        $this->assertCount(1, $errors);
+        $this->assertStringStartsWith('MercifulPolluter: 10 variables injected ', $errors[0]);
+        $this->assertStringEndsWith("\$a10 from \$_GET['a10']", $errors[0]);
+    }
+
+    public function testPolluteReportWithDefaultReporterReportsMultibyteNames()
+    {
+        $this->setUpMethod();
+
+        unset($_SERVER['SCRIPT_NAME']);
+        $_GET['名前'] = '1';
+
+        $errors = array();
+        set_error_handler(function ($errno, $errstr) use (&$errors) {
+            $errors[] = $errstr;
+        });
+
+        $this->setVariablesOrder('g');
+        $this->object->enableReport();
+        $this->object->pollute();
+
+        restore_error_handler();
+
+        $this->assertEquals(
+            array(
+                "MercifulPolluter: 1 variable injected (may depend on register_globals): \$名前 from \$_GET['名前']"
+            ),
+            $errors
+        );
     }
 
     public function testPolluteReportWithDefaultReporterSkipsInvalidNames()
@@ -576,6 +714,44 @@ class RequestTest extends \Gongo\MercifulPolluter\Test\TestCase
             ),
             $calls
         );
+    }
+
+    public function testPolluteReportDoesNotIncludePreviousVariables()
+    {
+        $this->setUpMethod();
+
+        $calls = array();
+        $this->setVariablesOrder('g');
+        $this->object->setReporter(function (array $injectedVariables) use (&$calls) {
+            $calls[] = $injectedVariables;
+        });
+
+        $_GET = array('first' => '1');
+        $this->object->pollute();
+        $_GET = array('second' => '2');
+        $this->object->pollute();
+
+        $this->assertEquals(
+            array(
+                array(array('name' => 'first', 'origin' => "\$_GET['first']")),
+                array(array('name' => 'second', 'origin' => "\$_GET['second']")),
+            ),
+            $calls
+        );
+    }
+
+    public function testPolluteReportIsNotCalledWithoutVariables()
+    {
+        $this->setUpMethod();
+
+        $calls = array();
+        $this->setVariablesOrder('g');
+        $this->object->setReporter(function (array $injectedVariables) use (&$calls) {
+            $calls[] = $injectedVariables;
+        });
+        $this->object->pollute();
+
+        $this->assertSame(array(), $calls);
     }
 
     public function testPolluteReportFromSubclassCallingInjectToGlobal()
