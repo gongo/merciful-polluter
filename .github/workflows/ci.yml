@@ -57,6 +57,7 @@ jobs:
           - php-version: '8.5'
             phpunit-config: 'phpunit10.xml'
             run-phpstan: true
+            coverage: xdebug
 
     steps:
     - uses: actions/checkout@v3
@@ -67,14 +68,14 @@ jobs:
       with:
         php-version: ${{ matrix.php-version }}
         tools: composer
-        coverage: xdebug
+        coverage: ${{ matrix.coverage || 'none' }}
     - name: Setup PHP (with composer, phpstan)
       if: ${{ matrix.run-phpstan }}
       uses: shivammathur/setup-php@v2
       with:
         php-version: ${{ matrix.php-version }}
         tools: composer, phpstan
-        coverage: xdebug
+        coverage: ${{ matrix.coverage || 'none' }}
 
     - name: Get composer cache directory
       id: composer-cache
@@ -91,18 +92,18 @@ jobs:
       if: ${{ matrix.phpunit-config == 'phpunit.xml' }}
       run: ./vendor/bin/phpunit -c phpunit.xml
     - name: Run tests (PHPUnit 10+)
-      if: ${{ matrix.phpunit-config == 'phpunit10.xml' }}
+      if: ${{ matrix.phpunit-config == 'phpunit10.xml' && ! matrix.coverage }}
+      run: ./vendor/bin/phpunit -c phpunit10.xml
+    - name: Run tests with coverage (PHPUnit 10+)
+      if: ${{ matrix.phpunit-config == 'phpunit10.xml' && matrix.coverage }}
       run: |
-        mkdir -p build/logs
-        ./vendor/bin/phpunit -c phpunit10.xml --coverage-clover build/logs/clover.xml
-    - name: Update coverage reports
-      env:
-        COVERALLS_REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        # bin file was named `coveralls` until PHP 5.4
-        # see: https://github.com/php-coveralls/php-coveralls/blob/v2.6.0/CHANGELOG.md
-        [[ -f vendor/bin/php-coveralls ]] && COVERALLS_PATH=vendor/bin/php-coveralls || COVERALLS_PATH=vendor/bin/coveralls
-        $COVERALLS_PATH
+        ./vendor/bin/phpunit -c phpunit10.xml --colors=never --coverage-text="$RUNNER_TEMP/coverage.txt" --show-uncovered-for-coverage-text
+        {
+          echo '## Code coverage (PHP ${{ matrix.php-version }})'
+          echo '```'
+          cat "$RUNNER_TEMP/coverage.txt"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
     - name: Run PHPStan
       if: ${{ matrix.run-phpstan }}
       run: phpstan analyse -l 9 src
