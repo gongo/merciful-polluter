@@ -805,6 +805,174 @@ class RequestTest extends \Gongo\MercifulPolluter\Test\TestCase
         $this->assertEquals(array(), $reported);
     }
 
+    public function testPolluteOnly()
+    {
+        $this->setUpMethod();
+
+        $_ENV['denied_env'] = '1';
+        $_GET['allowed_get'] = '2';
+        $_GET['denied_get'] = '3';
+        $_POST['allowed_post'] = '4';
+        $_POST['denied_post'] = '5';
+        $_COOKIE['denied_cookie'] = '6';
+        $_SERVER['denied_server'] = '7';
+
+        $this->setVariablesOrder('egpcs');
+        $this->object->only(array('allowed_get', 'allowed_post', 'not_requested'));
+        $this->object->pollute();
+
+        $this->assertSame('2', $GLOBALS['allowed_get']);
+        $this->assertSame('4', $GLOBALS['allowed_post']);
+        foreach (array('env', 'get', 'post', 'cookie', 'server') as $source) {
+            $this->assertArrayNotHasKey("denied_{$source}", $GLOBALS);
+        }
+        $this->assertArrayNotHasKey('not_requested', $GLOBALS);
+        $this->assertSame('3', $_GET['denied_get']);
+    }
+
+    public function testPolluteOnlyWithEmptyArrayInjectsNothing()
+    {
+        $this->setUpMethod();
+
+        $_FILES['denied_file'] = array('tmp_name' => '/tmp/a', 'size' => 1);
+        $_GET['denied_get'] = '1';
+        $before = array_keys($GLOBALS);
+
+        $this->setVariablesOrder('egpcs');
+        $this->object->only(array());
+        $this->object->pollute();
+
+        $this->assertSame($before, array_keys($GLOBALS));
+    }
+
+    public function testPolluteOnlyReplacesPreviousNames()
+    {
+        $this->setUpMethod();
+
+        $_GET = array('first_only' => '1', 'second_only' => '2');
+
+        $this->setVariablesOrder('g');
+        $this->object->only(array('first_only'));
+        $this->object->only(array('second_only'));
+        $this->object->pollute();
+
+        $this->assertArrayNotHasKey('first_only', $GLOBALS);
+        $this->assertSame('2', $GLOBALS['second_only']);
+    }
+
+    public function testPolluteOnlyComparesInjectedNamesOfFiles()
+    {
+        $this->setUpMethod();
+
+        $_FILES = array(
+            'photo' => array('tmp_name' => '/tmp/photo', 'size' => 1),
+            'video' => array('tmp_name' => '/tmp/video', 'size' => 2),
+        );
+
+        $this->setVariablesOrder('g');
+        $this->object->only(array('photo', 'video_size'));
+        $this->object->pollute();
+
+        $this->assertSame('/tmp/photo', $GLOBALS['photo']);
+        $this->assertArrayNotHasKey('photo_size', $GLOBALS);
+        $this->assertArrayNotHasKey('video', $GLOBALS);
+        $this->assertSame(2, $GLOBALS['video_size']);
+    }
+
+    public function testPolluteOnlyIsCaseSensitive()
+    {
+        $this->setUpMethod();
+
+        $_GET = array('CaseName' => '1', 'casename' => '2');
+
+        $this->setVariablesOrder('g');
+        $this->object->only(array('casename'));
+        $this->object->pollute();
+
+        $this->assertArrayNotHasKey('CaseName', $GLOBALS);
+        $this->assertSame('2', $GLOBALS['casename']);
+    }
+
+    /**
+     * Loosely, 0 == 'id' is true on PHP 7 and earlier, and 1 == '01' is true on all versions.
+     *
+     * Check what injectToGlobal() receives, because the ignoring list also drops 0 on PHP 7 and earlier.
+     */
+    public function testPolluteOnlyComparesIntegerKeysAsStrings()
+    {
+        $_FILES = array();
+        $_GET = array(0 => 'zero', 1 => 'one', 2 => 'two');
+
+        $object = new RequestRecordingVariables;
+        $object->only(array('id', '01', '2'));
+        $object->pollute();
+
+        $this->assertSame(array(2 => 'two'), $object->received);
+    }
+
+    public function testPolluteOnlyCannotAllowIgnoredVariables()
+    {
+        $this->setUpMethod();
+
+        $_GET = array('_SERVER' => 'Cracked', 'GLOBALS' => 'Cracked', '_GET' => 'Cracked', 'not_ignored' => '1');
+        $get = $_GET;
+        $server = $_SERVER;
+
+        $this->setVariablesOrder('g');
+        $this->object->only(array('_SERVER', 'GLOBALS', '_GET', 'not_ignored'));
+        $this->object->pollute();
+
+        $this->assertSame($get, $_GET);
+        $this->assertSame($server, $_SERVER);
+        $this->assertSame('1', $GLOBALS['not_ignored']);
+    }
+
+    public function testPolluteOnlyDoesNotAffectMagicQuotesGpc()
+    {
+        $this->setUpMethod();
+
+        $_GET = array('quoted_allowed' => "it's", 'quoted_denied' => "it's");
+
+        $this->setVariablesOrder('g');
+        $this->object->enableMagicQuotesGpc();
+        $this->object->only(array('quoted_allowed'));
+        $this->object->pollute();
+
+        $this->assertSame(array('quoted_allowed' => "it\\'s", 'quoted_denied' => "it\\'s"), $_GET);
+        $this->assertSame("it\\'s", $GLOBALS['quoted_allowed']);
+        $this->assertArrayNotHasKey('quoted_denied', $GLOBALS);
+    }
+
+    public function testPolluteOnlyReportsOnlyInjectedVariables()
+    {
+        $this->setUpMethod();
+
+        $_GET = array('id' => '1', 'denied_get' => '2');
+
+        $calls = array();
+        $this->setVariablesOrder('g');
+        $this->object->setReporter(function (array $injectedVariables) use (&$calls) {
+            $calls[] = $injectedVariables;
+        });
+        $this->object->only(array('id', 'not_requested'));
+        $this->object->pollute();
+
+        $this->assertSame(
+            array(array(array('name' => 'id', 'origin' => "\$_GET['id']"))),
+            $calls
+        );
+    }
+
+    public function testPolluteOnlyFromSubclassCallingInjectToGlobal()
+    {
+        $object = new RequestCallingInjectToGlobal;
+        $object->only(array('custom_allowed'));
+        $object->polluteCustom(array('custom_allowed' => '1', 'custom_denied' => '2'));
+
+        $this->assertSame('1', $GLOBALS['custom_allowed']);
+        $this->assertArrayNotHasKey('custom_denied', $GLOBALS);
+    }
+
     private function setUpMethod()
     {
         $this->object = $this->createMockWithMethods(
@@ -846,5 +1014,23 @@ class RequestSkippingSize extends Request
     protected function getInjectVariables()
     {
         return array();
+    }
+}
+
+/**
+ * A subclass overriding `injectToGlobal()` without calling the parent.
+ */
+class RequestRecordingVariables extends Request
+{
+    public $received = array();
+
+    protected function injectToGlobal(array $theVariables)
+    {
+        $this->received += $theVariables;
+    }
+
+    protected function getInjectVariables()
+    {
+        return array('g');
     }
 }

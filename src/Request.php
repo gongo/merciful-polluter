@@ -176,7 +176,8 @@ class Request extends Base
     private function injectToGlobalWithOrigins(array $theVariables, array $theOrigins)
     {
         $this->currentOrigins = $theOrigins;
-        $this->injectToGlobal($theVariables);
+        // Filter here too, for subclasses overriding injectToGlobal() without calling the parent.
+        $this->injectToGlobal($this->filterAllowedVariables($theVariables));
         $this->currentOrigins = array();
     }
 
@@ -188,7 +189,7 @@ class Request extends Base
      */
     protected function injectToGlobal(array $theVariables)
     {
-        foreach ($theVariables as $name => $value) {
+        foreach ($this->filterAllowedVariables($theVariables) as $name => $value) {
             if ($this->ignoringVariable($name)) {
                 continue;
             }
