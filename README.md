@@ -178,13 +178,6 @@ $request->pollute(); // Inject only $id and $name
 
 This is not a complete protection: **requests can still overwrite the variables you allowed**, so keep the list as short as possible.
 
-Use it to stop depending on `register_globals` step by step:
-
-1. Find out which variables your application needs, with the report above. `enableReport()` does not report `$_SERVER` and `$_ENV`, so use `setReporter()` if your code may read variables such as `$PHP_SELF` or `$REMOTE_ADDR`.
-2. Limit the injection to them with `only()`.
-3. Rewrite the code to read `$_GET['id']` and so on instead of `$id`, and remove the name from the list. For session variables, rewrite assignments too (e.g. `$_SESSION['user_id'] = 'taro'`), because `$user_id` no longer refers to the session.
-4. When the list becomes empty (`only(array())`) and your application still works, remove this library. If you use `enableMagicQuotesGpc()`, stop depending on it as well before that.
-
 ### Emulate `magic_quotes_gpc`
 
 If want to apply `magic_quotes_gpc`, call `Gongo\MercifulPolluter\Request::enableMagicQuotesGpc()`:
@@ -205,6 +198,17 @@ $request->pollute();
 
 - Call `pollute()` only once per request. Each call rewrites `$_GET` and the other input arrays, so calling it twice escapes them twice.
 - `full_path` in `$_FILES` is not escaped. It was added in PHP 8.1, so code written for `magic_quotes_gpc` (up to PHP 5.3) never reads it.
+
+Moving away from this library
+--------------------
+
+This library is a stopgap, so the final goal is to remove it. You do not have to rewrite your whole application at once.
+With the report and `only()` described above, you can stop depending on `register_globals` step by step:
+
+1. Find out which variables your application needs with the report. `enableReport()` does not report `$_SERVER` and `$_ENV`, so use `setReporter()` if your code may read variables such as `$PHP_SELF` or `$REMOTE_ADDR`.
+2. Limit the injection to them with `only()`.
+3. Rewrite the code to read `$_GET['id']` and so on instead of `$id`, and remove the name from the list. For session variables, rewrite assignments too (e.g. `$_SESSION['user_id'] = 'taro'`), because `$user_id` no longer refers to the session.
+4. When the list becomes empty (`only(array())`) and your application still works, remove this library. If you use `enableMagicQuotesGpc()`, stop depending on it as well before that.
 
 License
 --------------------
