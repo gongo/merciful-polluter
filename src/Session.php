@@ -17,7 +17,8 @@ class Session extends Base
             return;
         }
 
-        $this->injectToGlobal($_SESSION);
+        // Filter here too, for subclasses overriding injectToGlobal() without calling the parent.
+        $this->injectToGlobal($this->filterAllowedVariables($_SESSION));
         $this->flushReport();
     }
 
@@ -29,7 +30,7 @@ class Session extends Base
      */
     protected function injectToGlobal(array $theVariables)
     {
-        foreach ($theVariables as $name => $value) {
+        foreach ($this->filterAllowedVariables($theVariables) as $name => $value) {
             if ($this->ignoringVariable($name)) {
                 continue;
             }

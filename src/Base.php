@@ -30,6 +30,43 @@ class Base
     /** @var array<int, array{name: string, origin: string|null}> */
     private $injectedVariables = array();
 
+    /** @var array<string|int, mixed>|null Allowed names as keys, or null to allow all */
+    private $allowedNames = null;
+
+    /**
+     * Inject only the variables with the specified names.
+     *
+     * Names are those of the injected global variables (e.g. 'upfile' and 'upfile_size' for $_FILES['upfile']),
+     * and are case-sensitive. Calling this again replaces the previous names.
+     * Reserved names such as '_SERVER' are never injected, even if specified.
+     *
+     *     $polluter->only(array('id', 'name')); // Inject only $id and $name
+     *     $polluter->only(array());             // Inject nothing
+     *
+     * @param string[] $theNames
+     * @return void
+     */
+    public function only(array $theNames)
+    {
+        $this->allowedNames = array_flip($theNames);
+    }
+
+    /**
+     * Remove the variables not allowed by `only()`.
+     *
+     * @param mixed[] $theVariables
+     * @return mixed[]
+     */
+    protected function filterAllowedVariables(array $theVariables)
+    {
+        if ($this->allowedNames === null) {
+            return $theVariables;
+        }
+
+        // Compare as array keys, because `0 == 'id'` is true on PHP 7 and earlier.
+        return array_intersect_key($theVariables, $this->allowedNames);
+    }
+
     /**
      * Report injected variables as a E_USER_DEPRECATED per `pollute()`.
      *

@@ -189,4 +189,116 @@ class SessionTest extends TestCase
         global $userId;
         $this->assertEquals('Jack', $userId);
     }
+
+    public function testPolluteOnly()
+    {
+        $this->object = new Session;
+
+        session_start();
+
+        $GLOBALS['existing'] = 'global';
+        $_SESSION['userId'] = '1234';
+        $_SESSION['userName'] = 'Jack';
+        $_SESSION['existing'] = 'session';
+        $_SESSION['_GET'] = 'Cracked';
+        $session = $_SESSION;
+
+        $calls = array();
+        $this->object->setReporter(function (array $injectedVariables) use (&$calls) {
+            $calls[] = $injectedVariables;
+        });
+        $this->object->only(array('userId', '_GET'));
+        $this->object->pollute();
+
+        $this->assertSame('1234', $GLOBALS['userId']);
+        $this->assertArrayNotHasKey('userName', $GLOBALS);
+        $this->assertSame('global', $GLOBALS['existing']);
+        $this->assertNotSame('Cracked', $_GET);
+        $this->assertSame($session, $_SESSION);
+        $this->assertSame(
+            array(array(array('name' => 'userId', 'origin' => "\$_SESSION['userId']"))),
+            $calls
+        );
+
+        // Only the allowed variable refers to the session.
+        $GLOBALS['userId'] = '99999';
+        $GLOBALS['userName'] = 'Evil';
+        $GLOBALS['existing'] = 'changed';
+        $this->assertSame('99999', $_SESSION['userId']);
+        $this->assertSame('Jack', $_SESSION['userName']);
+        $this->assertSame('session', $_SESSION['existing']);
+    }
+
+    public function testPolluteOnlyWithEmptyArrayInjectsNothing()
+    {
+        $this->object = new Session;
+
+        session_start();
+
+        $_SESSION['userId'] = '1234';
+
+        $this->object->only(array());
+        $this->object->pollute();
+
+        $this->assertArrayNotHasKey('userId', $GLOBALS);
+        $this->assertSame(array('userId' => '1234'), $_SESSION);
+    }
+
+    /**
+     * @see RequestTest::testPolluteOnlyComparesIntegerKeysAsStrings()
+     */
+    public function testPolluteOnlyWithOverriddenInjectToGlobal()
+    {
+        $this->object = new SessionRecordingVariables;
+
+        session_start();
+
+        $_SESSION = array(0 => 'zero', 1 => 'one', 'userId' => '1234', 'userName' => 'Jack');
+
+        $this->object->only(array('userId', '01'));
+        $this->object->pollute();
+
+        // PHP cannot save integer keys to the session.
+        unset($_SESSION[0], $_SESSION[1]);
+
+        $this->assertSame(array('userId' => '1234'), $this->object->received);
+    }
+
+    public function testPolluteOnlyFromSubclassCallingInjectToGlobal()
+    {
+        $this->object = new SessionCallingInjectToGlobal;
+
+        session_start();
+
+        $this->object->only(array('userId'));
+        $this->object->polluteCustom(array('userId' => '1234', 'userName' => 'Jack'));
+
+        $this->assertSame('1234', $GLOBALS['userId']);
+        $this->assertArrayNotHasKey('userName', $GLOBALS);
+        $this->assertSame(array('userId' => '1234'), $_SESSION);
+    }
+}
+
+/**
+ * A subclass overriding `injectToGlobal()` without calling the parent.
+ */
+class SessionRecordingVariables extends Session
+{
+    public $received = array();
+
+    protected function injectToGlobal(array $theVariables)
+    {
+        $this->received = $theVariables;
+    }
+}
+
+/**
+ * A subclass calling `injectToGlobal()` directly, as existing users may do.
+ */
+class SessionCallingInjectToGlobal extends Session
+{
+    public function polluteCustom(array $variables)
+    {
+        $this->injectToGlobal($variables);
+    }
 }
