@@ -158,6 +158,33 @@ The same methods are available on `Gongo\MercifulPolluter\Session` (e.g. `origin
 Note that an injected variable is not always read by your code.
 To find the code that actually depends on `register_globals`, static analysis (e.g. detecting undefined variables in the global scope with PHPStan) is more reliable.
 
+### Limit injected variables
+
+By default, almost any name in a request becomes a global variable.
+Call `only()` before `pollute()` to inject only the variables your application needs:
+
+```php
+<?php
+$request = new Gongo\MercifulPolluter\Request;
+$request->only(array('id', 'name'));
+$request->pollute(); // Inject only $id and $name
+```
+
+- `only(array())` injects nothing. Without calling `only()`, all variables are injected as before.
+- The names are those of the injected global variables, and are case-sensitive. For `$_FILES['upfile']`, `upfile` and `upfile_size` are different names.
+- Superglobals and other reserved names (e.g. `_SERVER`, `GLOBALS`) are never injected, even if specified.
+- `only()` limits the injection only. `enableMagicQuotesGpc()` still escapes all of `$_GET` and the other input arrays.
+- `Gongo\MercifulPolluter\Session` also has `only()`. The variables not specified are left untouched in `$_SESSION`.
+
+This is not a complete protection: **requests can still overwrite the variables you allowed**, so keep the list as short as possible.
+
+Use it to stop depending on `register_globals` step by step:
+
+1. Find out which variables your application needs, with the report above. `enableReport()` does not report `$_SERVER` and `$_ENV`, so use `setReporter()` if your code may read variables such as `$PHP_SELF` or `$REMOTE_ADDR`.
+2. Limit the injection to them with `only()`.
+3. Rewrite the code to read `$_GET['id']` and so on instead of `$id`, and remove the name from the list. For session variables, rewrite assignments too (e.g. `$_SESSION['user_id'] = 'taro'`), because `$user_id` no longer refers to the session.
+4. When the list becomes empty (`only(array())`) and your application still works, remove this library. If you use `enableMagicQuotesGpc()`, stop depending on it as well before that.
+
 ### Emulate `magic_quotes_gpc`
 
 If want to apply `magic_quotes_gpc`, call `Gongo\MercifulPolluter\Request::enableMagicQuotesGpc()`:
